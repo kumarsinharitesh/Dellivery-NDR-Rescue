@@ -50,7 +50,7 @@ describe("Vercel serverless architecture & rule preservation", () => {
     expect(cfg.services.backend).toMatchObject({
       root: "backend",
       framework: "express",
-      entrypoint: "dist/vercel.js",
+      entrypoint: "api.mjs",
     });
     expect(cfg.services.frontend).toMatchObject({
       root: "frontend",
@@ -71,7 +71,7 @@ describe("Vercel serverless architecture & rule preservation", () => {
     expect(chatHeaders).toContainEqual({ key: "Cache-Control", value: "no-store, max-age=0" });
     expect(chatHeaders).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
 
-    expect(fs.existsSync(path.join(ROOT, "backend/src/vercel.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, "backend/api.mjs"))).toBe(true);
   });
 
   it("excludes secrets and raw pilot dataset from Vercel uploads via .vercelignore", () => {

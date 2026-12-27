@@ -6,7 +6,7 @@
       "framework": "express",
       "installCommand": "npm ci --prefix ..",
       "buildCommand": "npx prisma generate --schema=../prisma/schema.prisma && npm run build",
-      "entrypoint": "dist/vercel.js"
+      "entrypoint": "api.mjs"
     },
     "frontend": {
       "root": "frontend",

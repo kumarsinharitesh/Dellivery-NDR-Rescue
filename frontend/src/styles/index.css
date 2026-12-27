@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-deep-ink: #172b3a;
+  --color-warm-ivory: #f7f3ea;
+  --color-surface-raised: #fbf8f2;
+  --color-surface-sunken: #ede7d9;
+  --color-jade: #2d766b;
+  --color-marigold: #e8b45b;
+  --color-terracotta: #cf684d;
+  --color-border: #ddd5c4;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-warm-ivory);
+    color: var(--color-deep-ink);
+    font-family: "DM Sans", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

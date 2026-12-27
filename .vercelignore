@@ -1,0 +1,30 @@
+# Secrets — never upload local .env files
+.env
+.env.*
+!.env.example
+
+# Raw pilot dataset & PII — never upload to Vercel
+data/raw/
+uploads/
+generated_data/
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql
+dumps/
+backups/
+
+# Test artifacts, logs, and local screenshots
+logs/
+*.log
+coverage/
+output/
+exports/
+eval_outputs/
+artifacts/
+docs/screenshots/
+tests/
+test-results/
+playwright-report/

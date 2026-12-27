@@ -1,0 +1,57 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Raw client data & pilot pack (contains real/pilot PII — never commit)
+data/raw/
+uploads/
+generated_data/
+*.zip
+
+# Logs
+logs/
+*.log
+
+# Database files and dumps
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql
+!prisma/migrations/**/*.sql
+dumps/
+backups/
+
+# Generated customer / evaluation outputs
+output/
+exports/
+eval_outputs/
+artifacts/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.next/
+coverage/
+test-results/
+playwright-report/

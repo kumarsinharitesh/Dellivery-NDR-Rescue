@@ -1,0 +1,61 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI-powered last-mile COD NDR rescue platform for Dellivery",
+  "workspaces": [
+    "backend",
+    "worker",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm --workspace=backend run dev",
+    "dev:worker": "npm --workspace=worker run dev",
+    "dev:frontend": "npm --workspace=frontend run dev",
+    "dev:create-demo-conversation": "npm --workspace=backend run build && node backend/dist/scripts/createDemoConversation.js",
+    "build": "npm --workspace=backend run build && npm --workspace=worker run build && npm --workspace=frontend run build",
+    "typecheck": "npm --workspace=backend run typecheck && npm --workspace=worker run typecheck && npm --workspace=frontend run typecheck",
+    "lint": "eslint backend/src worker/src frontend/src tests",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:tms": "vitest run tests/tms.failure.test.ts",
+    "test:tms:db": "vitest run --config vitest.integration.config.ts tests/tms.db.integration.test.ts",
+    "test:tms:sandbox": "vitest run --config vitest.integration.config.ts tests/tms.sandbox.live.test.ts",
+    "test:agent:db": "vitest run --config vitest.integration.config.ts tests/agent.db.integration.test.ts",
+    "test:voice": "vitest run tests/voice.exotel.test.ts tests/voice.sarvam.test.ts tests/voice.orchestrator.test.ts tests/voice.safety.test.ts tests/voice.webhook.test.ts",
+    "test:voice:db": "vitest run --config vitest.integration.config.ts tests/voice.idempotency.test.ts",
+    "test:eval": "vitest run tests/eval.harness.test.ts",
+    "test:eval:db": "vitest run --config vitest.integration.config.ts tests/eval.db.integration.test.ts",
+    "eval:dataset:validate": "npm --workspace=backend run build && node backend/dist/evaluation/cli.js validate",
+    "eval:dataset:mock": "npm --workspace=backend run build && node backend/dist/evaluation/cli.js mock",
+    "eval:dataset:live": "npm --workspace=backend run build && node backend/dist/evaluation/cli.js live",
+    "eval:report": "npm --workspace=backend run build && node backend/dist/evaluation/cli.js report",
+    "eval:regression": "npm --workspace=backend run build && node backend/dist/evaluation/cli.js regression",
+    "test:e2e": "playwright test",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "prisma:migrate:dev": "prisma migrate dev --schema=prisma/schema.prisma",
+    "prisma:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "prisma:validate": "prisma validate --schema=prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@playwright/test": "^1.50.1",
+    "@types/node": "^22.13.4",
+    "@types/supertest": "^6.0.2",
+    "dotenv": "^16.4.7",
+    "eslint": "^9.20.0",
+    "globals": "^15.15.0",
+    "prisma": "^6.5.0",
+    "supertest": "^7.0.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.0",
+    "vitest": "^3.0.7"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://dellivery:dellivery_ci@127.0.0.1:5432/dellivery_ndr_ci?schema=public
+      APP_ENCRYPTION_KEY: ci-only-synthetic-encryption-key-0000000000000001
+      JWT_SECRET: ci-only-synthetic-jwt-secret-00000000000000000001
+      CUSTOMER_TOKEN_SECRET: ci-only-synthetic-customer-secret-0000000000001
+      ENABLE_EVAL_ENDPOINTS: "false"
+      VOICE_PROVIDER: mock
+      VOICE_FALLBACK_ENABLED: "false"
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: dellivery
+          POSTGRES_PASSWORD: dellivery_ci
+          POSTGRES_DB: dellivery_ndr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dellivery -d dellivery_ndr_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema and generate client
+        run: |
+          npx prisma validate --schema=prisma/schema.prisma
+          npx prisma generate --schema=prisma/schema.prisma
+
+      - name: Apply Prisma migrations to CI PostgreSQL
+        run: npx prisma migrate deploy --schema=prisma/schema.prisma
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Regression checks
+        run: node backend/dist/evaluation/cli.js regression
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser E2E tests
+        run: npm run test:e2e

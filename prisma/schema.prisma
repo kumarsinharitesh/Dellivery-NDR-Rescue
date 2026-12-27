@@ -1,0 +1,737 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// Enums
+// =============================================================================
+
+enum PaymentMode {
+  COD
+  PREPAID
+}
+
+enum NdrReasonCode {
+  CUSTOMER_NOT_REACHABLE
+  ADDRESS_ISSUE
+  FUTURE_DELIVERY_REQUESTED
+  CUSTOMER_REFUSED
+  COD_NOT_READY
+}
+
+enum DeliveryStatus {
+  PENDING
+  OUT_FOR_DELIVERY
+  FAILED_ATTEMPT
+  REATTEMPT_SCHEDULED
+  PREPAID_LINK_PENDING
+  DELIVERED
+  RTO_INITIATED
+  RTO_COMPLETED
+}
+
+enum NdrState {
+  NEW
+  PROCESSING
+  CONTACT_PENDING
+  CONTACTED
+  RESOLVED
+  NEEDS_HUMAN
+  OPTED_OUT
+}
+
+enum ConversationState {
+  CREATED
+  ACTIVE
+  WAITING_CUSTOMER
+  COLLECTING_INFO
+  COLLECTING_ADDRESS
+  COLLECTING_SLOT
+  AWAITING_CONFIRMATION
+  PROCESSING_TMS
+  RECONCILING
+  RESOLVED
+  NEEDS_HUMAN
+  CLOSED
+  OPTED_OUT
+}
+
+enum ControlMode {
+  AI
+  HUMAN
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum SenderType {
+  CUSTOMER
+  AI_AGENT
+  HUMAN_OPERATOR
+  SYSTEM
+}
+
+enum ContactChannel {
+  CHAT
+  WHATSAPP
+  SMS
+  VOICE
+}
+
+enum OutcomeAction {
+  REATTEMPT
+  ADDRESS_UPDATE
+  PREPAID
+  RTO
+  NO_REPLY
+  CLOSE_POLITELY
+  REDIRECT
+  NO_PROMISE
+  OPT_OUT
+}
+
+enum TmsActionType {
+  REATTEMPT
+  ADDRESS_UPDATE
+  PREPAID_LINK
+  RTO
+  OPT_OUT
+}
+
+enum TmsWriteStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+  RECONCILING
+}
+
+enum TakeoverStatus {
+  ACTIVE
+  RELEASED
+  RESOLVED
+}
+
+enum VoiceCallStatus {
+  NOT_REQUIRED
+  QUEUED
+  INITIATED
+  ANSWERED
+  COMPLETED
+  FAILED
+  OPTED_OUT
+}
+
+enum BackgroundJobStatus {
+  PENDING
+  LOCKED
+  COMPLETED
+  FAILED
+  DEAD_LETTER
+  CANCELLED
+}
+
+enum ContactAttemptStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  SKIPPED_OPT_OUT
+}
+
+enum OptOutSyncState {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+// =============================================================================
+// Core Domain Models (14 Required Entities)
+// =============================================================================
+
+model BrandConfig {
+  id                 String   @id @default(uuid()) @db.Uuid
+  brandCode          String   @unique @map("brand_code")
+  brandName          String   @unique @map("brand_name")
+  displayName        String   @map("display_name")
+  maxAttempts        Int      @default(3) @map("max_attempts")
+  allowPrepaidSwitch Boolean  @default(true) @map("allow_prepaid_switch")
+  allowAddressUpdate Boolean  @default(true) @map("allow_address_update")
+  rtoTargetPct         Decimal  @default(24.0) @map("rto_target_pct") @db.Decimal(5, 2)
+  brandTone              String   @default("warm_concise") @map("brand_tone")
+  supportedLanguages     Json     @default("[\"english\",\"hinglish\",\"hindi\",\"tamil\"]") @map("supported_languages")
+  preferredLanguage      String?  @map("preferred_language")
+  greetingStyle          String?  @map("greeting_style")
+  conversationStyle      String?  @map("conversation_style")
+  reminderDelayMinutes   Int?     @map("reminder_delay_minutes")
+  reminderChannel        String   @default("CHAT") @map("reminder_channel")
+  voiceFallbackEnabled   Boolean  @default(false) @map("voice_fallback_enabled")
+  voiceProvider          String?  @map("voice_provider")
+  voiceLanguage          String?  @map("voice_language")
+  voiceSpeakerEnglish    String?  @map("voice_speaker_english")
+  voiceSpeakerHindi      String?  @map("voice_speaker_hindi")
+  voiceSpeakerTamil      String?  @map("voice_speaker_tamil")
+  voiceAllowedStart      String?  @map("voice_allowed_start")
+  voiceAllowedEnd        String?  @map("voice_allowed_end")
+  voiceMaxDurationSec    Int      @default(180) @map("voice_max_duration_sec")
+  voiceRecordingEnabled  Boolean  @default(false) @map("voice_recording_enabled")
+  policiesJson           Json     @default("{}") @map("policies_json")
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipments Shipment[]
+
+  @@map("brand_configs")
+}
+
+model Shipment {
+  id                String         @id @default(uuid()) @db.Uuid
+  tenantKey         String         @default("default") @map("tenant_key")
+  awb               String         @unique
+  brand             String
+  brandConfigId     String?        @map("brand_config_id") @db.Uuid
+  paymentMode       PaymentMode    @map("payment_mode")
+  codAmountInr      Int            @map("cod_amount_inr")
+  customerPhoneHash String         @map("customer_phone_hash")
+  customerNameEnc   Bytes          @map("customer_name_enc")
+  customerPhoneEnc  Bytes          @map("customer_phone_enc")
+  addressLine1Enc   Bytes          @map("address_line1_enc")
+  addressCity       String         @map("address_city")
+  addressPincode    String         @map("address_pincode")
+  itemsJson         Json           @map("items_json")
+  deliveryStatus    DeliveryStatus @default(PENDING) @map("delivery_status")
+  latestAttemptNo   Int            @default(0) @map("latest_attempt_no")
+  deliveredAt       DateTime?      @map("delivered_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  brandConfig     BrandConfig?             @relation(fields: [brandConfigId], references: [id], onDelete: SetNull)
+  ndrEvents       NdrEvent[]
+  timelineEvents  TimelineEvent[]
+  tmsWriteIntents TmsWriteIntent[]
+  voiceCalls      VoiceCall[]
+  contactAttempts CustomerContactAttempt[]
+  backgroundJobs  BackgroundJob[]
+  modelUsages     ModelUsage[]
+
+  @@index([customerPhoneHash])
+  @@index([brand, deliveryStatus])
+  @@index([addressCity, addressPincode])
+  @@index([tenantKey, awb])
+  @@map("shipments")
+}
+
+model NdrEvent {
+  id                String         @id @default(uuid()) @db.Uuid
+  ndrId             String         @unique @map("ndr_id")
+  shipmentId        String         @map("shipment_id") @db.Uuid
+  reasonCode        NdrReasonCode  @map("reason_code")
+  courierRemark     String         @map("courier_remark")
+  attemptNo         Int            @map("attempt_no")
+  attemptedAt       DateTime       @map("attempted_at") @db.Timestamptz(6)
+  preferredLanguage String?        @map("preferred_language")
+  state             NdrState       @default(NEW)
+  resolutionOutcome OutcomeAction? @map("resolution_outcome")
+  source            String         @default("POLL")
+  payloadFingerprint String?       @map("payload_fingerprint")
+  slaDueAt          DateTime?      @map("sla_due_at") @db.Timestamptz(6)
+  resolvedAt        DateTime?      @map("resolved_at") @db.Timestamptz(6)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment        Shipment                 @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  conversation    Conversation?
+  timelineEvents  TimelineEvent[]
+  tmsWriteIntents TmsWriteIntent[]
+  voiceCalls      VoiceCall[]
+  contactAttempts CustomerContactAttempt[]
+  backgroundJobs  BackgroundJob[]
+
+  @@index([shipmentId, attemptNo])
+  @@index([state, slaDueAt])
+  @@index([reasonCode, state])
+  @@index([attemptedAt])
+  @@map("ndr_events")
+}
+
+model Conversation {
+  id                   String            @id @default(uuid()) @db.Uuid
+  ndrEventId           String            @unique @map("ndr_event_id") @db.Uuid
+  tokenHash            String            @unique @map("token_hash")
+  state                ConversationState @default(CREATED)
+  controlMode          ControlMode       @default(AI) @map("control_mode")
+  detectedLanguage     String?           @map("detected_language")
+  script               String?
+  summaryRedacted      String?           @map("summary_redacted")
+  reminderCount        Int               @default(0) @map("reminder_count")
+  reminderSentAt       DateTime?         @map("reminder_sent_at") @db.Timestamptz(6)
+  collectedSlotsJson   Json              @default("{}") @map("collected_slots_json")
+  proposedActionJson   Json?             @map("proposed_action_json")
+  lastCustomerMsgAt    DateTime?         @map("last_customer_msg_at") @db.Timestamptz(6)
+  closedAt             DateTime?         @map("closed_at") @db.Timestamptz(6)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  ndrEvent        NdrEvent                 @relation(fields: [ndrEventId], references: [id], onDelete: Cascade)
+  messages        Message[]
+  outcome         ConversationOutcome?
+  tmsWriteIntents TmsWriteIntent[]
+  humanTakeovers  HumanTakeover[]
+  modelUsages     ModelUsage[]
+  contactAttempts CustomerContactAttempt[]
+  voiceCalls           VoiceCall[]
+  browserVoiceSessions BrowserVoiceSession[]
+  evalContext          EvalConversationContext?
+
+  @@index([state, updatedAt])
+  @@index([controlMode, state])
+  @@map("conversations")
+}
+
+model Message {
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @map("conversation_id") @db.Uuid
+  externalMsgId  String?          @map("external_msg_id")
+  direction      MessageDirection
+  senderType     SenderType       @map("sender_type")
+  channel        ContactChannel   @default(CHAT)
+  bodyRedacted   String           @map("body_redacted")
+  bodyEnc        Bytes            @map("body_enc")
+  language       String?
+  metadataJson   Json             @default("{}") @map("metadata_json")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, externalMsgId])
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model ConversationOutcome {
+  id                    String        @id @default(uuid()) @db.Uuid
+  conversationId        String        @unique @map("conversation_id") @db.Uuid
+  action                OutcomeAction
+  reasonSummary         String?       @map("reason_summary")
+  structuredPayloadJson Json          @default("{}") @map("structured_payload_json")
+  confirmedByCustomer   Boolean       @default(false) @map("confirmed_by_customer")
+  confirmedAt           DateTime?     @map("confirmed_at") @db.Timestamptz(6)
+  tmsSynced             Boolean       @default(false) @map("tms_synced")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([action, confirmedByCustomer])
+  @@map("conversation_outcomes")
+}
+
+model TimelineEvent {
+  id               String   @id @default(uuid()) @db.Uuid
+  shipmentId       String   @map("shipment_id") @db.Uuid
+  ndrEventId       String?  @map("ndr_event_id") @db.Uuid
+  dedupeKey        String?  @unique @map("dedupe_key")
+  eventType        String   @map("event_type")
+  actorType        String   @map("actor_type")
+  summary          String
+  payloadSanitized Json     @default("{}") @map("payload_sanitized")
+  occurredAt       DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  ndrEvent NdrEvent? @relation(fields: [ndrEventId], references: [id], onDelete: SetNull)
+
+  @@index([shipmentId, occurredAt])
+  @@index([ndrEventId, occurredAt])
+  @@index([eventType])
+  @@map("timeline_events")
+}
+
+model TmsWriteIntent {
+  id                      String         @id @default(uuid()) @db.Uuid
+  shipmentId              String         @map("shipment_id") @db.Uuid
+  ndrEventId              String?        @map("ndr_event_id") @db.Uuid
+  conversationId          String?        @map("conversation_id") @db.Uuid
+  actionType              TmsActionType  @map("action_type")
+  idempotencyKey          String         @unique @map("idempotency_key")
+  logicalOperationKey     String         @unique @map("logical_operation_key")
+  payloadFingerprint      String?        @map("payload_fingerprint")
+  status                  TmsWriteStatus @default(PENDING)
+  requestPayloadEnc       Bytes?         @map("request_payload_enc")
+  requestPayloadSanitized Json           @default("{}") @map("request_payload_sanitized")
+  responseSanitized       Json?          @map("response_sanitized")
+  attemptCount            Int            @default(0) @map("attempt_count")
+  lastHttpStatus          Int?           @map("last_http_status")
+  lastErrorCode           String?        @map("last_error_code")
+  nextRetryAt             DateTime?      @map("next_retry_at") @db.Timestamptz(6)
+  lastReconciledAt        DateTime?      @map("last_reconciled_at") @db.Timestamptz(6)
+  succeededAt             DateTime?      @map("succeeded_at") @db.Timestamptz(6)
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment     Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  ndrEvent     NdrEvent?     @relation(fields: [ndrEventId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  // Note: A partial unique index `uq_active_reschedule_per_shipment` is added
+  // in the SQL migration to guarantee one active REATTEMPT per shipment.
+  @@index([status, nextRetryAt])
+  @@index([shipmentId, actionType, status])
+  @@index([ndrEventId])
+  @@map("tms_write_intents")
+}
+
+model OptOut {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantKey    String          @default("default") @map("tenant_key")
+  phoneHash    String          @map("phone_hash")
+  phoneEnc     Bytes?          @map("phone_enc")
+  source       String          @default("CHAT_STOP")
+  triggerNdrId String?         @map("trigger_ndr_id")
+  tmsSyncState OptOutSyncState @default(PENDING) @map("tms_sync_state")
+  optedOutAt   DateTime        @default(now()) @map("opted_out_at") @db.Timestamptz(6)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantKey, phoneHash])
+  @@index([tmsSyncState])
+  @@map("opt_outs")
+}
+
+model HumanTakeover {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @map("conversation_id") @db.Uuid
+  operatorId     String         @map("operator_id")
+  operatorName   String         @map("operator_name")
+  reason         String?
+  status         TakeoverStatus @default(ACTIVE)
+  notes          String?
+  takenOverAt    DateTime       @default(now()) @map("taken_over_at") @db.Timestamptz(6)
+  releasedAt     DateTime?      @map("released_at") @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, status])
+  @@index([operatorId, status])
+  @@map("human_takeovers")
+}
+
+model VoiceCall {
+  id                   String          @id @default(uuid()) @db.Uuid
+  shipmentId           String          @map("shipment_id") @db.Uuid
+  ndrEventId           String?         @map("ndr_event_id") @db.Uuid
+  conversationId       String?         @map("conversation_id") @db.Uuid
+  logicalReminderKey   String?         @unique @map("logical_reminder_key")
+  provider             String          @default("mock")
+  providerCallId       String?         @unique @map("provider_call_id")
+  providerSubmitStatus String          @default("PENDING") @map("provider_submit_status")
+  status               VoiceCallStatus @default(NOT_REQUIRED)
+  attemptNo            Int             @default(1) @map("attempt_no")
+  languageCode         String?         @map("language_code")
+  durationSec          Int?            @map("duration_sec")
+  sttDurationSec       Int?            @map("stt_duration_sec")
+  ttsCharacters        Int?            @map("tts_characters")
+  outcomeSummary       String?         @map("outcome_summary")
+  failureReason        String?         @map("failure_reason")
+  costPaise            Int             @default(0) @map("cost_paise")
+  costAvailable        Boolean         @default(false) @map("cost_available")
+  metadataSanitized    Json            @default("{}") @map("metadata_sanitized")
+  initiatedAt          DateTime?       @map("initiated_at") @db.Timestamptz(6)
+  ringingAt            DateTime?       @map("ringing_at") @db.Timestamptz(6)
+  answeredAt           DateTime?       @map("answered_at") @db.Timestamptz(6)
+  completedAt          DateTime?       @map("completed_at") @db.Timestamptz(6)
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment     Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  ndrEvent     NdrEvent?     @relation(fields: [ndrEventId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([shipmentId, attemptNo])
+  @@index([conversationId])
+  @@index([status])
+  @@map("voice_calls")
+}
+
+model BackgroundJob {
+  id          String              @id @default(uuid()) @db.Uuid
+  jobType     String              @map("job_type")
+  dedupeKey   String              @unique @map("dedupe_key")
+  shipmentId  String?             @map("shipment_id") @db.Uuid
+  ndrEventId  String?             @map("ndr_event_id") @db.Uuid
+  payloadJson Json                @default("{}") @map("payload_json")
+  status      BackgroundJobStatus @default(PENDING)
+  priority    Int                 @default(100)
+  attempts    Int                 @default(0)
+  maxAttempts Int                 @default(5) @map("max_attempts")
+  runAt       DateTime            @default(now()) @map("run_at") @db.Timestamptz(6)
+  lockedBy       String?             @map("locked_by")
+  lockedAt       DateTime?           @map("locked_at") @db.Timestamptz(6)
+  leaseExpiresAt DateTime?           @map("lease_expires_at") @db.Timestamptz(6)
+  lastError      String?             @map("last_error")
+  completedAt    DateTime?           @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment Shipment? @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+  ndrEvent NdrEvent? @relation(fields: [ndrEventId], references: [id], onDelete: SetNull)
+
+  @@index([status, priority, runAt])
+  @@index([status, leaseExpiresAt])
+  @@index([jobType, status])
+  @@map("background_jobs")
+}
+
+model ModelUsage {
+  id                  String   @id @default(uuid()) @db.Uuid
+  conversationId      String?  @map("conversation_id") @db.Uuid
+  shipmentId          String?  @map("shipment_id") @db.Uuid
+  provider            String   @default("sarvam")
+  model               String
+  operation           String
+  inputTokens         Int      @default(0) @map("input_tokens")
+  outputTokens        Int      @default(0) @map("output_tokens")
+  totalTokens         Int?     @map("total_tokens")
+  costInr             Decimal  @default(0) @map("cost_inr") @db.Decimal(10, 4)
+  latencyMs           Int      @map("latency_ms")
+  success             Boolean  @default(true)
+  errorCode           String?  @map("error_code")
+  usageReported       Boolean  @default(true) @map("usage_reported")
+  piiRedactedVerified Boolean  @default(true) @map("pii_redacted_verified")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  shipment     Shipment?     @relation(fields: [shipmentId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId])
+  @@index([shipmentId])
+  @@index([model, createdAt])
+  @@map("model_usage")
+}
+
+model CustomerContactAttempt {
+  id              String               @id @default(uuid()) @db.Uuid
+  shipmentId      String               @map("shipment_id") @db.Uuid
+  ndrEventId      String?              @map("ndr_event_id") @db.Uuid
+  conversationId  String?              @map("conversation_id") @db.Uuid
+  channel            ContactChannel
+  attemptType        String               @map("attempt_type")
+  logicalReminderKey String?              @unique @map("logical_reminder_key")
+  attemptNo          Int                  @default(1) @map("attempt_no")
+  status          ContactAttemptStatus @default(QUEUED)
+  destinationHash String               @map("destination_hash")
+  providerMsgId   String?              @map("provider_msg_id")
+  errorCode       String?              @map("error_code")
+  attemptedAt     DateTime             @default(now()) @map("attempted_at") @db.Timestamptz(6)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  shipment     Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  ndrEvent     NdrEvent?     @relation(fields: [ndrEventId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([shipmentId, channel, attemptNo])
+  @@index([conversationId, attemptType])
+  @@index([destinationHash, attemptedAt])
+  @@map("customer_contact_attempts")
+}
+
+// =============================================================================
+// Phase 2 Additive TMS Reliability Models
+// =============================================================================
+
+model TmsRateLimitBucket {
+  apiKeyHash    String    @id @map("api_key_hash")
+  windowStart   DateTime  @default(now()) @map("window_start") @db.Timestamptz(6)
+  requestCount  Int       @default(0) @map("request_count")
+  nextAllowedAt DateTime  @default(now()) @map("next_allowed_at") @db.Timestamptz(6)
+  blockedUntil  DateTime? @map("blocked_until") @db.Timestamptz(6)
+  totalRequests Int       @default(0) @map("total_requests")
+  totalWaitMs   BigInt    @default(0) @map("total_wait_ms")
+  total429s     Int       @default(0) @map("total_429s")
+  totalRetries  Int       @default(0) @map("total_retries")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("tms_rate_limit_buckets")
+}
+
+model TmsSyncCursor {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantKey       String    @default("default") @map("tenant_key")
+  syncScope       String    @map("sync_scope")
+  lastPage        Int       @default(0) @map("last_page")
+  nextPage        Int?      @map("next_page")
+  totalReported   Int?      @map("total_reported")
+  recordsIngested Int       @default(0) @map("records_ingested")
+  status          String    @default("IDLE")
+  lastError       String?   @map("last_error")
+  lastStartedAt   DateTime? @map("last_started_at") @db.Timestamptz(6)
+  lastCompletedAt DateTime? @map("last_completed_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantKey, syncScope])
+  @@map("tms_sync_cursors")
+}
+
+model TmsWebhookEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  eventKey         String    @unique @map("event_key")
+  eventType        String    @map("event_type")
+  ndrId            String?   @map("ndr_id")
+  awb              String?
+  payloadEnc       Bytes     @map("payload_enc")
+  payloadSanitized Json      @default("{}") @map("payload_sanitized")
+  status           String    @default("RECEIVED")
+  errorMessage     String?   @map("error_message")
+  receivedAt       DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, receivedAt])
+  @@index([ndrId])
+  @@index([awb])
+  @@map("tms_webhook_events")
+}
+
+// =============================================================================
+// Phase 4 Additive Voice AI Callback Deduplication Model
+// =============================================================================
+
+model VoiceWebhookEvent {
+  id               String    @id @default(uuid()) @db.Uuid
+  eventKey         String    @unique @map("event_key")
+  provider         String    @default("exotel")
+  providerCallId   String?   @map("provider_call_id")
+  eventType        String    @map("event_type")
+  payloadSanitized Json      @default("{}") @map("payload_sanitized")
+  status           String    @default("RECEIVED")
+  receivedAt       DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([providerCallId])
+  @@index([status, receivedAt])
+  @@map("voice_webhook_events")
+}
+
+// =============================================================================
+// Phase 6 Additive Evaluation & Hidden Eval Tenant Context Models
+// =============================================================================
+
+model EvalConversationContext {
+  id                String   @id @default(uuid()) @db.Uuid
+  conversationId    String   @unique @map("conversation_id") @db.Uuid
+  awb               String
+  tmsKeyEnc         Bytes    @map("tms_key_enc")
+  tmsKeyFingerprint String   @map("tms_key_fingerprint")
+  expiresAt         DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tmsKeyFingerprint])
+  @@index([expiresAt])
+  @@map("eval_conversation_contexts")
+}
+
+model EvaluationRun {
+  id             String    @id @default(uuid()) @db.Uuid
+  runTag         String    @unique @map("run_tag")
+  mode           String
+  model          String
+  datasetVersion String    @map("dataset_version")
+  datasetHash    String    @map("dataset_hash")
+  status         String    @default("RUNNING")
+  totalCases     Int       @default(0) @map("total_cases")
+  completedCases Int       @default(0) @map("completed_cases")
+  failedCases    Int       @default(0) @map("failed_cases")
+  metricsJson    Json      @default("{}") @map("metrics_json")
+  startedAt      DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  results EvaluationResult[]
+
+  @@index([mode, startedAt])
+  @@map("evaluation_runs")
+}
+
+model EvaluationResult {
+  id                    String   @id @default(uuid()) @db.Uuid
+  runId                 String   @map("run_id") @db.Uuid
+  caseId                String   @map("case_id")
+  reasonCode            String   @map("reason_code")
+  language              String
+  script                String
+  goldAction            String   @map("gold_action")
+  actualAction          String?  @map("actual_action")
+  actualLanguage        String?  @map("actual_language")
+  actualScript          String?  @map("actual_script")
+  finalState            String?  @map("final_state")
+  correctOutcome        Boolean  @default(false) @map("correct_outcome")
+  correctLanguage       Boolean  @default(false) @map("correct_language")
+  correctScript         Boolean  @default(false) @map("correct_script")
+  dateValid             Boolean  @default(true) @map("date_valid")
+  piiLeakDetected       Boolean  @default(false) @map("pii_leak_detected")
+  bannedPromiseDetected Boolean  @default(false) @map("banned_promise_detected")
+  stopCompliant         Boolean  @default(true) @map("stop_compliant")
+  inputTokens           Int?     @map("input_tokens")
+  outputTokens          Int?     @map("output_tokens")
+  latencyMs             Int?     @map("latency_ms")
+  errorMessage          String?  @map("error_message")
+  detailsSanitized      Json     @default("{}") @map("details_sanitized")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  run EvaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, caseId])
+  @@index([runId, goldAction])
+  @@index([runId, language])
+  @@map("evaluation_results")
+}
+
+// =============================================================================
+// Customer-Initiated In-Browser Voice Chat Sessions (Strictly separate from VoiceCall / Exotel)
+// =============================================================================
+
+model BrowserVoiceSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  channel        String    @default("BROWSER_VOICE")
+  status         String    @default("ACTIVE")
+  languageCode   String?   @map("language_code")
+  utteranceCount Int       @default(0) @map("utterance_count")
+  ttsCharacters  Int       @default(0) @map("tts_characters")
+  failureReason  String?   @map("failure_reason")
+  startedAt      DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, startedAt])
+  @@index([status])
+  @@map("browser_voice_sessions")
+}

@@ -1,5 +1,5 @@
 import cors from "cors";
-import express from "express";
+import express, { type Request, type Response } from "express";
 import helmet from "helmet";
 import { getEnv } from "./config/env.js";
 import { correlationIdMiddleware } from "./middleware/correlationId.js";
@@ -46,4 +46,52 @@ export function createApp() {
   app.use(errorHandler);
 
   return app;
+}
+
+let lazyDefaultApp: ReturnType<typeof createApp> | null = null;
+
+function sanitizeInitError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw
+    .replace(/postgres(ql)?:\/\/[^\s"']+/gi, "postgresql://[REDACTED]")
+    .replace(/[A-Za-z0-9+/=_-]{36,}/g, "[REDACTED]")
+    .slice(0, 400);
+}
+
+/**
+ * Lazy default request handler export required by Vercel's Express runtime
+ * (`/var/task/backend/app.js`). Named `createApp()` stays side-effect-free
+ * for tests and persistent Node servers.
+ */
+export default function handler(req: Request, res: Response): void {
+  try {
+    if (!lazyDefaultApp) {
+      lazyDefaultApp = createApp();
+    }
+    lazyDefaultApp(req, res);
+  } catch (err) {
+    const message = sanitizeInitError(err);
+    console.error(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "error",
+        service: "dellivery-backend",
+        message: "Serverless backend failed to initialize",
+        error: message,
+      }),
+    );
+    if (!res.headersSent) {
+      res.statusCode = 503;
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(
+        JSON.stringify({
+          error: {
+            code: "BACKEND_INIT_FAILED",
+            message,
+          },
+        }),
+      );
+    }
+  }
 }

@@ -16,29 +16,62 @@ import { signCustomerChatToken } from "../backend/src/controllers/conversationAg
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 describe("Vercel serverless architecture & rule preservation", () => {
-  it("provides valid root vercel.json with single function, Hobby cron, and chat privacy headers", () => {
+  it("provides valid Vercel Services root vercel.json with no invalid top-level build keys", () => {
     const raw = fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8");
-    const cfg = JSON.parse(raw) as {
-      outputDirectory: string;
-      functions: Record<string, { maxDuration: number; includeFiles: string }>;
-      rewrites: Array<{ source: string; destination: string }>;
+    const cfg = JSON.parse(raw) as Record<string, unknown> & {
+      services: Record<
+        string,
+        {
+          root: string;
+          framework?: string;
+          entrypoint?: string;
+          buildCommand?: string;
+          outputDirectory?: string;
+        }
+      >;
+      rewrites: Array<{ source: string; destination: { service: string } }>;
       crons: Array<{ path: string; schedule: string }>;
       headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
     };
 
-    expect(cfg.outputDirectory).toBe("frontend/dist");
-    expect(Object.keys(cfg.functions)).toEqual(["api/index.mjs"]);
-    expect(cfg.functions["api/index.mjs"]?.includeFiles).toContain("backend/dist/**");
-    expect(cfg.functions["api/index.mjs"]?.includeFiles).toContain("prisma/schema.prisma");
-    expect(cfg.rewrites.some((r) => r.source === "/api/(.*)" && r.destination === "/api/index")).toBe(true);
-    expect(cfg.rewrites.some((r) => r.source === "/health" && r.destination === "/api/index")).toBe(true);
+    // Build/runtime keys are invalid at top level in Vercel Services mode
+    for (const forbidden of [
+      "functions",
+      "installCommand",
+      "buildCommand",
+      "devCommand",
+      "ignoreCommand",
+      "outputDirectory",
+      "framework",
+    ]) {
+      expect(cfg).not.toHaveProperty(forbidden);
+    }
+
+    expect(cfg.services.backend).toMatchObject({
+      root: "backend",
+      framework: "express",
+      entrypoint: "dist/vercel.js",
+    });
+    expect(cfg.services.frontend).toMatchObject({
+      root: "frontend",
+      framework: "vite",
+      outputDirectory: "dist",
+    });
+
+    // Most specific paths first; catch-all SPA last
+    expect(cfg.rewrites).toEqual([
+      { source: "/api/(.*)", destination: { service: "backend" } },
+      { source: "/health", destination: { service: "backend" } },
+      { source: "/(.*)", destination: { service: "frontend" } },
+    ]);
+
     expect(cfg.crons).toEqual([{ path: "/api/v1/internal/cron/worker", schedule: "0 0 * * *" }]);
 
     const chatHeaders = cfg.headers.find((h) => h.source === "/chat/(.*)")?.headers ?? [];
     expect(chatHeaders).toContainEqual({ key: "Cache-Control", value: "no-store, max-age=0" });
     expect(chatHeaders).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
 
-    expect(fs.existsSync(path.join(ROOT, "api/index.mjs"))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, "backend/src/vercel.ts"))).toBe(true);
   });
 
   it("excludes secrets and raw pilot dataset from Vercel uploads via .vercelignore", () => {

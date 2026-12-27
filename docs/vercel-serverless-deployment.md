@@ -1,8 +1,10 @@
 # Vercel Serverless Deployment Guide (Zero Rule Violations)
 
-This guide deploys the **full-stack Dellivery NDR Rescue platform** (React/Vite SPA + Express REST API + Hidden Evaluation APIs + Sarvam 105B + `saaras:v4` / `bulbul:v4-flash` HTTP voice turns + PostgreSQL durable queue drain) directly onto **Vercel** using a single serverless function (`api/index.mjs`) plus a managed PostgreSQL pooler (e.g., Neon or Supabase).
+This guide deploys the **full-stack Dellivery NDR Rescue platform** (React/Vite SPA + Express REST API + Hidden Evaluation APIs + Sarvam 105B + `saaras:v4` / `bulbul:v4-flash` HTTP voice turns + PostgreSQL durable queue drain) directly onto **Vercel** using **Vercel Services** (`services.backend` + `services.frontend` in root `vercel.json`) plus a managed PostgreSQL pooler (e.g., Neon or Supabase).
 
 The existing persistent-host deployment (`backend/src/index.ts`, `worker/src/index.ts`, `render.yaml`, Dockerfiles) remains **completely intact** and unmodified.
+
+> **Why `worker` is not a `runtime: "container"` service in `vercel.json`:** `worker/src/index.ts` is an infinite PostgreSQL polling loop that does not listen on an HTTP `$PORT`, `worker/Dockerfile` requires repository-root build context (`backend/`, `prisma/`, `package-lock.json`), and Vercel's container runtime scales idle HTTP containers down after 5 minutes. Background jobs instead run via PostgreSQL `FOR UPDATE SKIP LOCKED` inline drain + `CRON_SECRET`-authenticated `/api/v1/internal/cron/worker`. No HTTP `bindings` are declared because `frontend` calls `/api/*` and `/health` from the browser (same-origin) and `backend` ↔ `worker` coordinate through PostgreSQL rather than HTTP.
 
 ## 1. What Works 100% Natively on Vercel Serverless
 - **Frontend SPA** (`/`, `/chat/:conversationToken`, `/chat/:conversationToken/address`, `/ops/*`) from `frontend/dist`.

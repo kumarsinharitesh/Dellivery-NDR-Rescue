@@ -4,14 +4,14 @@
     "backend": {
       "root": "backend",
       "framework": "express",
-      "installCommand": "npm ci --prefix ..",
+      "installCommand": "test -d ../node_modules || npm ci --prefix ..",
       "buildCommand": "npx prisma generate --schema=../prisma/schema.prisma && npm run build",
       "entrypoint": "api.mjs"
     },
     "frontend": {
       "root": "frontend",
       "framework": "vite",
-      "installCommand": "npm ci --prefix ..",
+      "installCommand": "test -d ../node_modules || npm ci --prefix ..",
       "buildCommand": "npm run build",
       "outputDirectory": "dist"
     }
